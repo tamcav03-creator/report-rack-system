@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   BackupPayload,
   CategoryItem,
@@ -8,19 +9,31 @@ import type {
   FiscalYearItem,
 } from "@/types";
 
+function normalizeSupabaseUrl(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, "")
+    .replace(/\/+$/, "");
+}
+
 function getSupabaseConfig() {
-  const url = (
+  const rawUrl =
     process.env.SUPABASE_URL ||
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    ""
-  ).replace(/\/+$/, "");
+    "";
 
-  const key =
+  const rawKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_ANON_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
     "";
+
+  const url = normalizeSupabaseUrl(rawUrl);
+  const key = rawKey.trim();
 
   return { url, key };
 }
@@ -30,51 +43,43 @@ export function isSupabaseConfigured(): boolean {
   return Boolean(url && key);
 }
 
-async function supabaseRest<T>(
-  endpoint: string,
-  options: {
-    method?: "GET" | "POST" | "PATCH" | "DELETE";
-    body?: unknown;
-    prefer?: string;
-  } = {}
-): Promise<T> {
+export function getSupabaseDiagnostics() {
   const { url, key } = getSupabaseConfig();
-  const headers: Record<string, string> = {
-    apikey: key,
-    Authorization: `Bearer ${key}`,
-    Accept: "application/json",
+  let keyType: "publishable" | "secret" | "legacy_jwt" | "custom" | "none" =
+    "none";
+  if (key.startsWith("sb_publishable_")) keyType = "publishable";
+  else if (key.startsWith("sb_secret_")) keyType = "secret";
+  else if (key.split(".").length === 3) keyType = "legacy_jwt";
+  else if (key.length > 0) keyType = "custom";
+
+  let host = "";
+  try {
+    host = url ? new URL(url).host : "";
+  } catch {
+    host = "invalid-url";
+  }
+
+  return {
+    configured: Boolean(url && key),
+    hasUrl: Boolean(url),
+    hasKey: Boolean(key),
+    host,
+    keyType,
   };
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  if (options.prefer) {
-    headers["Prefer"] = options.prefer;
-  }
+}
 
-  const res = await fetch(`${url}/rest/v1/${endpoint}`, {
-    method: options.method ?? "GET",
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    cache: "no-store",
+function getClient(): SupabaseClient {
+  const { url, key } = getSupabaseConfig();
+  if (!url || !key) {
+    throw new Error("ยังไม่ได้ตั้งค่า NEXT_PUBLIC_SUPABASE_URL หรือ SUPABASE_ANON_KEY");
+  }
+  return createClient(url, key, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
   });
-
-  if (!res.ok) {
-    let errText = `Supabase API error (${res.status})`;
-    try {
-      const errJson = (await res.json()) as { message?: string; details?: string; hint?: string };
-      errText = errJson.message || errJson.details || errText;
-    } catch {
-      const txt = await res.text().catch(() => "");
-      if (txt) errText = txt;
-    }
-    throw new Error(errText);
-  }
-
-  if (res.status === 204) {
-    return undefined as T;
-  }
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export async function uploadToSupabaseStorage(
@@ -83,52 +88,50 @@ export async function uploadToSupabaseStorage(
   buffer: Buffer,
   contentType: string
 ): Promise<string> {
-  const { url, key } = getSupabaseConfig();
-  const res = await fetch(
-    `${url}/storage/v1/object/${bucket}/${encodeURIComponent(storedName)}`,
-    {
-      method: "POST",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        "Content-Type": contentType || "application/octet-stream",
-        "x-upsert": "true",
-      },
-      body: new Uint8Array(buffer),
-      cache: "no-store",
-    }
-  );
+  const supabase = getClient();
+  const { error } = await supabase.storage
+    .from(bucket)
+    .upload(storedName, buffer, {
+      contentType: contentType || "application/octet-stream",
+      upsert: true,
+    });
 
-  if (!res.ok) {
-    const txt = await res.text().catch(() => "");
-    throw new Error(
-      `อัปโหลดไฟล์ไปยัง Supabase Storage ไม่สำเร็จ (${res.status}): ${txt}`
-    );
+  if (error) {
+    throw new Error(`อัปโหลดไฟล์ไปยัง Supabase Storage ไม่สำเร็จ: ${error.message}`);
   }
 
-  return `${url}/storage/v1/object/public/${bucket}/${encodeURIComponent(storedName)}`;
+  const { data } = supabase.storage.from(bucket).getPublicUrl(storedName);
+  return data.publicUrl;
 }
 
 // ---------------- Fiscal Years ----------------
 
 export async function sbGetFiscalYears(): Promise<FiscalYearItem[]> {
-  const [years, docs] = await Promise.all([
-    supabaseRest<Array<{ year: number; created_at: string }>>(
-      "fiscal_years?select=year,created_at&order=year.desc"
-    ),
-    supabaseRest<Array<{ fiscal_year: number }>>(
-      "documents?select=fiscal_year"
-    ),
+  const supabase = getClient();
+  const [yearsRes, docsRes] = await Promise.all([
+    supabase
+      .from("fiscal_years")
+      .select("year, created_at")
+      .order("year", { ascending: false }),
+    supabase.from("documents").select("fiscal_year"),
   ]);
 
-  const counts = new Map<number, number>();
-  for (const d of docs) {
-    counts.set(d.fiscal_year, (counts.get(d.fiscal_year) ?? 0) + 1);
+  if (yearsRes.error) {
+    throw new Error(`ดึงข้อมูลปีงบประมาณไม่สำเร็จ: ${yearsRes.error.message}`);
+  }
+  if (docsRes.error) {
+    throw new Error(`ดึงจำนวนเอกสารรายปีไม่สำเร็จ: ${docsRes.error.message}`);
   }
 
-  return years.map((y) => ({
+  const counts = new Map<number, number>();
+  for (const d of docsRes.data ?? []) {
+    const yr = Number(d.fiscal_year);
+    counts.set(yr, (counts.get(yr) ?? 0) + 1);
+  }
+
+  return (yearsRes.data ?? []).map((y) => ({
     year: Number(y.year),
-    created_at: y.created_at,
+    created_at: String(y.created_at),
     document_count: counts.get(Number(y.year)) ?? 0,
   }));
 }
@@ -138,37 +141,45 @@ export async function sbCreateFiscalYear(year: number): Promise<FiscalYearItem> 
     throw new Error("กรุณาระบุปีงบประมาณ พ.ศ. เป็นตัวเลข 4 หลักที่ถูกต้อง (เช่น 2571)");
   }
 
-  const existing = await supabaseRest<Array<{ year: number }>>(
-    `fiscal_years?select=year&year=eq.${year}`
-  );
-  if (existing.length > 0) {
+  const supabase = getClient();
+  const { data: existing, error: checkErr } = await supabase
+    .from("fiscal_years")
+    .select("year")
+    .eq("year", year)
+    .maybeSingle();
+
+  if (checkErr) throw new Error(checkErr.message);
+  if (existing) {
     throw new Error(`ปีงบประมาณ พ.ศ. ${year} มีอยู่ในระบบแล้ว`);
   }
 
-  const rows = await supabaseRest<Array<{ year: number; created_at: string }>>(
-    "fiscal_years",
-    {
-      method: "POST",
-      body: { year },
-      prefer: "return=representation",
-    }
-  );
+  const { data, error } = await supabase
+    .from("fiscal_years")
+    .insert({ year })
+    .select("year, created_at")
+    .single();
 
-  const created = rows[0];
+  if (error) throw new Error(error.message);
+
   return {
-    year: Number(created.year),
-    created_at: created.created_at,
+    year: Number(data.year),
+    created_at: String(data.created_at),
     document_count: 0,
   };
 }
 
 export async function sbDeleteFiscalYear(year: number): Promise<void> {
-  const [allYears, docsInYear] = await Promise.all([
-    supabaseRest<Array<{ year: number }>>("fiscal_years?select=year"),
-    supabaseRest<Array<{ id: string }>>(
-      `documents?select=id&fiscal_year=eq.${year}`
-    ),
+  const supabase = getClient();
+  const [yearsRes, docsRes] = await Promise.all([
+    supabase.from("fiscal_years").select("year"),
+    supabase.from("documents").select("id").eq("fiscal_year", year),
   ]);
+
+  if (yearsRes.error) throw new Error(yearsRes.error.message);
+  if (docsRes.error) throw new Error(docsRes.error.message);
+
+  const allYears = yearsRes.data ?? [];
+  const docsInYear = docsRes.data ?? [];
 
   if (!allYears.some((y) => Number(y.year) === year)) {
     throw new Error(`ไม่พบปีงบประมาณ พ.ศ. ${year}`);
@@ -182,35 +193,47 @@ export async function sbDeleteFiscalYear(year: number): Promise<void> {
     throw new Error("ไม่สามารถลบปีงบประมาณสุดท้ายของระบบได้");
   }
 
-  await supabaseRest(`fiscal_years?year=eq.${year}`, { method: "DELETE" });
+  const { error } = await supabase
+    .from("fiscal_years")
+    .delete()
+    .eq("year", year);
+  if (error) throw new Error(error.message);
 }
 
 // ---------------- Categories ----------------
 
 export async function sbGetCategories(): Promise<CategoryItem[]> {
-  const [cats, docs] = await Promise.all([
-    supabaseRest<
-      Array<{
-        id: string;
-        name: string;
-        color: string;
-        sort_order: number;
-        created_at: string;
-        updated_at: string;
-      }>
-    >("categories?select=*&order=sort_order.asc,created_at.asc"),
-    supabaseRest<Array<{ category_id: string }>>("documents?select=category_id"),
+  const supabase = getClient();
+  const [catsRes, docsRes] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("*")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase.from("documents").select("category_id"),
   ]);
 
-  const counts = new Map<string, number>();
-  for (const d of docs) {
-    counts.set(d.category_id, (counts.get(d.category_id) ?? 0) + 1);
+  if (catsRes.error) {
+    throw new Error(`ดึงข้อมูลหมวดหมู่ไม่สำเร็จ: ${catsRes.error.message}`);
+  }
+  if (docsRes.error) {
+    throw new Error(`ดึงจำนวนเอกสารรายหมวดหมู่ไม่สำเร็จ: ${docsRes.error.message}`);
   }
 
-  return cats.map((c) => ({
-    ...c,
+  const counts = new Map<string, number>();
+  for (const d of docsRes.data ?? []) {
+    const cid = String(d.category_id);
+    counts.set(cid, (counts.get(cid) ?? 0) + 1);
+  }
+
+  return (catsRes.data ?? []).map((c) => ({
+    id: String(c.id),
+    name: String(c.name),
+    color: String(c.color),
     sort_order: Number(c.sort_order ?? 0),
-    document_count: counts.get(c.id) ?? 0,
+    created_at: String(c.created_at),
+    updated_at: String(c.updated_at),
+    document_count: counts.get(String(c.id)) ?? 0,
   }));
 }
 
@@ -233,23 +256,22 @@ export async function sbCreateCategory(
     existing.reduce((max, c) => Math.max(max, c.sort_order), 0) + 1;
   const id = `cat-${crypto.randomUUID().slice(0, 8)}`;
 
-  const rows = await supabaseRest<
-    Array<{
-      id: string;
-      name: string;
-      color: string;
-      sort_order: number;
-      created_at: string;
-      updated_at: string;
-    }>
-  >("categories", {
-    method: "POST",
-    body: { id, name: trimmedName, color, sort_order: nextOrder },
-    prefer: "return=representation",
-  });
+  const supabase = getClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .insert({ id, name: trimmedName, color, sort_order: nextOrder })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
 
   return {
-    ...rows[0],
+    id: String(data.id),
+    name: String(data.name),
+    color: String(data.color),
+    sort_order: Number(data.sort_order ?? 0),
+    created_at: String(data.created_at),
+    updated_at: String(data.updated_at),
     document_count: 0,
   };
 }
@@ -278,24 +300,27 @@ export async function sbUpdateCategory(
     throw new Error(`หมวดหมู่ "${nextName}" มีอยู่ในระบบแล้ว`);
   }
 
-  const now = new Date().toISOString();
-  const rows = await supabaseRest<
-    Array<{
-      id: string;
-      name: string;
-      color: string;
-      sort_order: number;
-      created_at: string;
-      updated_at: string;
-    }>
-  >(`categories?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: { name: nextName, color: nextColor, updated_at: now },
-    prefer: "return=representation",
-  });
+  const supabase = getClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .update({
+      name: nextName,
+      color: nextColor,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
 
   return {
-    ...rows[0],
+    id: String(data.id),
+    name: String(data.name),
+    color: String(data.color),
+    sort_order: Number(data.sort_order ?? 0),
+    created_at: String(data.created_at),
+    updated_at: String(data.updated_at),
     document_count: current.document_count,
   };
 }
@@ -311,6 +336,8 @@ export async function sbDeleteCategoryWithReassign(
     throw new Error("ไม่สามารถลบหมวดหมู่สุดท้ายของระบบได้");
   }
 
+  const supabase = getClient();
+
   if (target.document_count > 0) {
     if (!reassignToCategoryId || reassignToCategoryId === id) {
       throw new Error(
@@ -321,18 +348,22 @@ export async function sbDeleteCategoryWithReassign(
       throw new Error("ไม่พบหมวดหมู่ปลายทางที่เลือก");
     }
 
-    await supabaseRest(`documents?category_id=eq.${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: {
+    const { error: moveErr } = await supabase
+      .from("documents")
+      .update({
         category_id: reassignToCategoryId,
         updated_at: new Date().toISOString(),
-      },
-    });
+      })
+      .eq("category_id", id);
+
+    if (moveErr) throw new Error(moveErr.message);
   }
 
-  await supabaseRest(`categories?id=eq.${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  const { error: delErr } = await supabase
+    .from("categories")
+    .delete()
+    .eq("id", id);
+  if (delErr) throw new Error(delErr.message);
 
   return { movedCount: target.document_count };
 }
@@ -358,17 +389,21 @@ interface RawSupabaseDocument {
   cover_image_url: string;
   created_at: string;
   updated_at: string;
-  categories?: { name: string; color: string } | null;
+  categories?: { name: string; color: string } | Array<{ name: string; color: string }> | null;
 }
 
 function mapSupabaseDoc(row: RawSupabaseDocument): DocumentItem {
+  const catRel = Array.isArray(row.categories)
+    ? row.categories[0]
+    : row.categories;
+
   return {
     id: row.id,
     title: row.title,
     fiscal_year: Number(row.fiscal_year),
     category_id: row.category_id,
-    category_name: row.categories?.name ?? "ไม่ระบุหมวดหมู่",
-    category_color: row.categories?.color ?? "#0284c7",
+    category_name: catRel?.name ?? "ไม่ระบุหมวดหมู่",
+    category_color: catRel?.color ?? "#0284c7",
     status: row.status,
     department: row.department ?? "",
     report_date: row.report_date ?? "",
@@ -392,24 +427,32 @@ export async function sbGetDocuments(filters?: {
   status?: string;
   search?: string;
 }): Promise<DocumentItem[]> {
-  const params = new URLSearchParams();
-  params.set("select", "*,categories(name,color)");
-  params.set("order", "fiscal_year.desc,report_date.desc,created_at.desc");
+  const supabase = getClient();
+  let query = supabase
+    .from("documents")
+    .select("*, categories(name, color)")
+    .order("fiscal_year", { ascending: false })
+    .order("report_date", { ascending: false })
+    .order("created_at", { ascending: false });
 
   if (filters?.year && filters.year !== "all") {
-    params.set("fiscal_year", `eq.${filters.year}`);
+    query = query.eq("fiscal_year", filters.year);
   }
   if (filters?.categoryId && filters.categoryId !== "all") {
-    params.set("category_id", `eq.${filters.categoryId}`);
+    query = query.eq("category_id", filters.categoryId);
   }
   if (filters?.status && filters.status !== "all") {
-    params.set("status", `eq.${filters.status}`);
+    query = query.eq("status", filters.status);
   }
 
-  const rows = await supabaseRest<RawSupabaseDocument[]>(
-    `documents?${params.toString()}`
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`ดึงข้อมูลเอกสารไม่สำเร็จ: ${error.message}`);
+  }
+
+  let mapped = ((data ?? []) as unknown as RawSupabaseDocument[]).map(
+    mapSupabaseDoc
   );
-  let mapped = rows.map(mapSupabaseDoc);
 
   if (filters?.search && filters.search.trim()) {
     const q = filters.search.trim().toLowerCase();
@@ -426,10 +469,15 @@ export async function sbGetDocuments(filters?: {
 export async function sbGetDocumentById(
   id: string
 ): Promise<DocumentItem | null> {
-  const rows = await supabaseRest<RawSupabaseDocument[]>(
-    `documents?select=*,categories(name,color)&id=eq.${encodeURIComponent(id)}`
-  );
-  return rows[0] ? mapSupabaseDoc(rows[0]) : null;
+  const supabase = getClient();
+  const { data, error } = await supabase
+    .from("documents")
+    .select("*, categories(name, color)")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? mapSupabaseDoc(data as unknown as RawSupabaseDocument) : null;
 }
 
 export async function sbCreateDocument(
@@ -440,30 +488,30 @@ export async function sbCreateDocument(
 
   const id = `doc-${crypto.randomUUID().slice(0, 12)}`;
   const now = new Date().toISOString();
+  const supabase = getClient();
 
-  await supabaseRest("documents", {
-    method: "POST",
-    body: {
-      id,
-      title,
-      fiscal_year: Number(payload.fiscal_year),
-      category_id: payload.category_id,
-      status: payload.status || "completed",
-      department: payload.department?.trim() || "",
-      report_date: payload.report_date?.trim() || "",
-      description: payload.description?.trim() || "",
-      file_url: payload.file_url?.trim() || "",
-      file_name: payload.file_name?.trim() || "",
-      file_type: payload.file_type?.trim() || "",
-      file_size: Number(payload.file_size || 0),
-      external_url: payload.external_url?.trim() || "",
-      cover_type: payload.cover_type === "custom" ? "custom" : "preset",
-      cover_preset: payload.cover_preset || "steel-navy",
-      cover_image_url: payload.cover_image_url?.trim() || "",
-      created_at: now,
-      updated_at: now,
-    },
+  const { error } = await supabase.from("documents").insert({
+    id,
+    title,
+    fiscal_year: Number(payload.fiscal_year),
+    category_id: payload.category_id,
+    status: payload.status || "completed",
+    department: payload.department?.trim() || "",
+    report_date: payload.report_date?.trim() || "",
+    description: payload.description?.trim() || "",
+    file_url: payload.file_url?.trim() || "",
+    file_name: payload.file_name?.trim() || "",
+    file_type: payload.file_type?.trim() || "",
+    file_size: Number(payload.file_size || 0),
+    external_url: payload.external_url?.trim() || "",
+    cover_type: payload.cover_type === "custom" ? "custom" : "preset",
+    cover_preset: payload.cover_preset || "steel-navy",
+    cover_image_url: payload.cover_image_url?.trim() || "",
+    created_at: now,
+    updated_at: now,
   });
+
+  if (error) throw new Error(error.message);
 
   const created = await sbGetDocumentById(id);
   if (!created) throw new Error("สร้างเอกสารไม่สำเร็จ");
@@ -477,9 +525,10 @@ export async function sbUpdateDocument(
   const title = payload.title?.trim();
   if (!title) throw new Error("กรุณาระบุชื่อเรื่องเอกสาร");
 
-  await supabaseRest(`documents?id=eq.${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    body: {
+  const supabase = getClient();
+  const { error } = await supabase
+    .from("documents")
+    .update({
       title,
       fiscal_year: Number(payload.fiscal_year),
       category_id: payload.category_id,
@@ -496,8 +545,10 @@ export async function sbUpdateDocument(
       cover_preset: payload.cover_preset || "steel-navy",
       cover_image_url: payload.cover_image_url?.trim() || "",
       updated_at: new Date().toISOString(),
-    },
-  });
+    })
+    .eq("id", id);
+
+  if (error) throw new Error(error.message);
 
   const updated = await sbGetDocumentById(id);
   if (!updated) throw new Error("ไม่พบเอกสารที่ต้องการแก้ไข");
@@ -505,32 +556,44 @@ export async function sbUpdateDocument(
 }
 
 export async function sbDeleteDocument(id: string): Promise<void> {
-  await supabaseRest(`documents?id=eq.${encodeURIComponent(id)}`, {
-    method: "DELETE",
-  });
+  const supabase = getClient();
+  const { error } = await supabase.from("documents").delete().eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 // ---------------- Backup Export / Import ----------------
 
 export async function sbExportBackupData(): Promise<BackupPayload> {
-  const [fiscal_years, categories, documents] = await Promise.all([
-    supabaseRest<BackupPayload["fiscal_years"]>(
-      "fiscal_years?select=year,created_at&order=year.desc"
-    ),
-    supabaseRest<BackupPayload["categories"]>(
-      "categories?select=id,name,color,sort_order,created_at,updated_at&order=sort_order.asc"
-    ),
-    supabaseRest<BackupPayload["documents"]>(
-      "documents?select=*&order=fiscal_year.desc,created_at.desc"
-    ),
+  const supabase = getClient();
+  const [yearsRes, catsRes, docsRes] = await Promise.all([
+    supabase
+      .from("fiscal_years")
+      .select("year, created_at")
+      .order("year", { ascending: false }),
+    supabase
+      .from("categories")
+      .select("id, name, color, sort_order, created_at, updated_at")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("documents")
+      .select("*")
+      .order("fiscal_year", { ascending: false })
+      .order("created_at", { ascending: false }),
   ]);
+
+  if (yearsRes.error) throw new Error(yearsRes.error.message);
+  if (catsRes.error) throw new Error(catsRes.error.message);
+  if (docsRes.error) throw new Error(docsRes.error.message);
 
   return {
     version: "1.0.0",
     exported_at: new Date().toISOString(),
-    fiscal_years,
-    categories,
-    documents,
+    fiscal_years: (yearsRes.data ?? []).map((y) => ({
+      year: Number(y.year),
+      created_at: String(y.created_at),
+    })),
+    categories: (catsRes.data ?? []) as BackupPayload["categories"],
+    documents: (docsRes.data ?? []) as BackupPayload["documents"],
   };
 }
 
@@ -548,22 +611,20 @@ export async function sbImportBackupData(payload: BackupPayload): Promise<{
     throw new Error("โครงสร้างไฟล์ JSON ไม่ถูกต้อง (ต้องมี fiscal_years, categories และ documents)");
   }
 
+  const supabase = getClient();
   const now = new Date().toISOString();
 
-  // Upsert years
   const yearsPayload = payload.fiscal_years
     .map((y) => ({ year: Number(y.year), created_at: y.created_at || now }))
     .filter((y) => Number.isInteger(y.year) && y.year >= 2400 && y.year <= 2999);
 
   if (yearsPayload.length > 0) {
-    await supabaseRest("fiscal_years?on_conflict=year", {
-      method: "POST",
-      body: yearsPayload,
-      prefer: "resolution=merge-duplicates",
-    });
+    const { error } = await supabase
+      .from("fiscal_years")
+      .upsert(yearsPayload, { onConflict: "year" });
+    if (error) throw new Error(error.message);
   }
 
-  // Upsert categories
   const catsPayload = payload.categories
     .filter((c) => c.id && c.name)
     .map((c, idx) => ({
@@ -576,14 +637,12 @@ export async function sbImportBackupData(payload: BackupPayload): Promise<{
     }));
 
   if (catsPayload.length > 0) {
-    await supabaseRest("categories?on_conflict=id", {
-      method: "POST",
-      body: catsPayload,
-      prefer: "resolution=merge-duplicates",
-    });
+    const { error } = await supabase
+      .from("categories")
+      .upsert(catsPayload, { onConflict: "id" });
+    if (error) throw new Error(error.message);
   }
 
-  // Upsert documents
   const validYears = new Set(yearsPayload.map((y) => y.year));
   const validCats = new Set(catsPayload.map((c) => c.id));
   const docsPayload = payload.documents
@@ -619,11 +678,10 @@ export async function sbImportBackupData(payload: BackupPayload): Promise<{
     }));
 
   if (docsPayload.length > 0) {
-    await supabaseRest("documents?on_conflict=id", {
-      method: "POST",
-      body: docsPayload,
-      prefer: "resolution=merge-duplicates",
-    });
+    const { error } = await supabase
+      .from("documents")
+      .upsert(docsPayload, { onConflict: "id" });
+    if (error) throw new Error(error.message);
   }
 
   return {
