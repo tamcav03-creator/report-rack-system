@@ -47,7 +47,12 @@ create index if not exists idx_documents_year on public.documents(fiscal_year);
 create index if not exists idx_documents_category on public.documents(category_id);
 create index if not exists idx_documents_status on public.documents(status);
 
--- 4. เปิดใช้งาน RLS และตั้งค่า Policy สำหรับใช้งานผ่าน API
+-- 4. มอบสิทธิ์ระดับตาราง (Table Grants) และเปิดใช้งาน RLS สำหรับใช้งานผ่าน API
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.fiscal_years to anon, authenticated;
+grant select, insert, update, delete on table public.categories to anon, authenticated;
+grant select, insert, update, delete on table public.documents to anon, authenticated;
+
 alter table public.fiscal_years enable row level security;
 alter table public.categories enable row level security;
 alter table public.documents enable row level security;
