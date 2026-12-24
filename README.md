@@ -1,36 +1,26 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ระบบจัดเก็บเอกสารและรายงานประจำปีงบประมาณ (Report Rack & Dashboard System)
 
-## Getting Started
+เว็บแอปพลิเคชัน Full-Stack ภาษาไทย 100% สำหรับจัดเก็บเอกสารและรายงานประจำปีงบประมาณในรูปแบบ **ชั้นวางเหล็กสมัยใหม่ 3 มิติ (Modern Steel Shelving Rack)** พร้อม **แดชบอร์ดสรุปผล (Dashboard Analytics)** และระบบแชร์ภายนอกครบวงจร
 
-First, run the development server:
+## ฟีเจอร์หลัก
+- **ชั้นวางเหล็ก 3 มิติ (3-Tier Steel Rack View):** โครงสร้างเหล็กพ่นสีด้าน, รูสลักเสาเหล็ก, แผ่นหลังเหล็กเจาะรู, ไฟเส้น LED ซ่อนใต้ขอบชั้น, ปกเอกสาร 3 มิติพร้อมสันกระดาษสีขาวด้านขวา และแถบเปลี่ยนหน้าดิจิทัล (`< ก่อนหน้า | 1 / X | ถัดไป >`)
+- **จัดการปีงบประมาณ พ.ศ.:** Dropdown เลือกปี (`2568`, `2569`, `2570`, `ทั้งหมด`), เพิ่มปี พ.ศ. 4 หลักพร้อมตรวจสอบซ้ำ และป้องกันการลบปีที่มีเอกสารผูกอยู่
+- **จัดการหมวดหมู่ (Auto-Sync & Safe Delete):** เพิ่ม/แก้ไขชื่อ/เปลี่ยนสีหมวดหมู่แล้วอัปเดตบนชั้นวางและกราฟโดนัททันที พร้อมย้ายเอกสารอัตโนมัติเมื่อลบหมวดหมู่
+- **อัปโหลดไฟล์เอกสารจริงและรูปหน้าปก:** รองรับ PDF, DOCX, XLSX, PPTX, CSV, TXT, ลิงก์ภายนอก, ธีมปกสำเร็จรูป 8 แบบ และย่อขนาดรูปหน้าปกอัตโนมัติก่อนอัปโหลด
+- **แดชบอร์ดสรุปผล:** KPI Cards, กราฟแท่งเปรียบเทียบรายปี, กราฟโดนัทสัดส่วนหมวดหมู่สีตรงกัน และตารางสรุปพร้อมปุ่มข้ามไปยังชั้นวางปีนั้น
+- **ระบบแชร์ภายนอก & สำรองข้อมูล:** LINE, Facebook Messenger, Facebook, WhatsApp, Telegram, Email, Web Share API, การ์ดสรุปรายงาน `.PNG`, QR Code และ Export / Import JSON
 
+## การ Deploy ขึ้น Vercel พร้อมเชื่อมต่อ Supabase
+1. นำโค้ด SQL ในไฟล์ [`supabase/schema.sql`](./supabase/schema.sql) ไปวางและกด **Run** ในหน้า **SQL Editor** ของ Supabase
+2. Import Repository นี้ใน [Vercel](https://vercel.com/new)
+3. ตั้งค่า **Environment Variables** ในหน้า Deploy ของ Vercel:
+   - `NEXT_PUBLIC_SUPABASE_URL` = Project URL ของ Supabase (เช่น `https://<project-ref>.supabase.co`)
+   - `SUPABASE_ANON_KEY` = Publishable key หรือ `anon` `public` key จากหน้า **Project Settings → API Keys**
+4. กด **Deploy** เพื่อรับลิงก์เว็บไซต์ออนไลน์ทันที
+
+## การรันบนเครื่อง (Local Development)
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+*(หากยังไม่ได้ตั้งค่า `SUPABASE_ANON_KEY` ใน `.env.local` ระบบจะใช้ SQLite + Local Storage อัตโนมัติ)*

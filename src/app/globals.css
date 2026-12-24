@@ -1,26 +1,258 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg-page: #eef2f6;
+  --steel-dark: #0f172a;
+  --steel-charcoal: #1e293b;
+  --steel-gunmetal: #334155;
+  --steel-mid: #475569;
+  --steel-silver: #94a3b8;
+  --led-cyan: #7dd3fc;
+  --led-warm: #e0f2fe;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-heading: var(--font-ibm-plex-thai), "IBM Plex Sans Thai", sans-serif;
+  --font-body: var(--font-sarabun), "Sarabun", sans-serif;
+  --font-sans: var(--font-ibm-plex-thai), "IBM Plex Sans Thai", sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-page);
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(255, 255, 255, 0.85) 0%, transparent 45%),
+    radial-gradient(circle at 80% 10%, rgba(203, 213, 225, 0.35) 0%, transparent 50%);
+  color: #0f172a;
+  font-family: var(--font-sarabun), "Sarabun", sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6, button, select, label, .font-heading {
+  font-family: var(--font-ibm-plex-thai), "IBM Plex Sans Thai", sans-serif;
+}
+
+.font-body {
+  font-family: var(--font-sarabun), "Sarabun", sans-serif;
+}
+
+/* ============================================================
+   Modern Steel Shelving Rack Visual Architecture
+   ============================================================ */
+
+.steel-rack-frame {
+  background: linear-gradient(180deg, #1e293b 0%, #172031 100%);
+  box-shadow:
+    0 24px 55px -16px rgba(15, 23, 42, 0.38),
+    0 8px 20px -8px rgba(15, 23, 42, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  border: 1px solid #334155;
+}
+
+/* Brushed metallic steel header */
+.steel-header-bar {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #3b4a5e 0%, #273446 48%, #1e293b 100%);
+  border-bottom: 2px solid #0f172a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* Recessed LED readout on header & digital pagination */
+.led-display-panel {
+  background: linear-gradient(180deg, #070d17 0%, #0f172a 100%);
+  border: 1px solid #334155;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.led-glow-text {
+  color: #7dd3fc;
+  text-shadow:
+    0 0 8px rgba(56, 189, 248, 0.65),
+    0 0 18px rgba(56, 189, 248, 0.3);
+}
+
+/* Vertical steel upright columns with slotted bolt holes */
+.steel-upright {
+  background: linear-gradient(90deg, #1b2434 0%, #334155 45%, #243043 80%, #151e2d 100%);
+  position: relative;
+  box-shadow:
+    inset 1px 0 0 rgba(255, 255, 255, 0.12),
+    inset -1px 0 0 rgba(0, 0, 0, 0.55);
+}
+
+.steel-upright-slots {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 12px,
+    rgba(7, 11, 20, 0.92) 12px,
+    rgba(7, 11, 20, 0.92) 22px,
+    rgba(255, 255, 255, 0.12) 22px,
+    rgba(255, 255, 255, 0.12) 23px,
+    transparent 23px,
+    transparent 34px
+  );
+}
+
+/* Perforated steel backpanel */
+.perforated-backpanel {
+  background-color: #161f2e;
+  background-image:
+    radial-gradient(circle, rgba(5, 9, 17, 0.85) 1.55px, transparent 1.9px),
+    radial-gradient(circle, rgba(148, 163, 184, 0.08) 1.55px, transparent 1.9px),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.5) 0%, rgba(30, 41, 59, 0.25) 55%, rgba(15, 23, 42, 0.6) 100%);
+  background-size: 12px 12px, 12px 12px, 100% 100%;
+  background-position: 0 0, 0 1px, 0 0;
+}
+
+/* Hidden LED strip light under the top lip of each shelf compartment */
+.shelf-led-strip {
+  height: 4px;
+  background: linear-gradient(
+    90deg,
+    rgba(186, 230, 253, 0.35) 0%,
+    rgba(240, 249, 255, 0.96) 14%,
+    rgba(224, 242, 254, 1) 50%,
+    rgba(240, 249, 255, 0.96) 86%,
+    rgba(186, 230, 253, 0.35) 100%
+  );
+  box-shadow:
+    0 2px 10px 2px rgba(186, 230, 253, 0.72),
+    0 10px 28px 6px rgba(125, 211, 252, 0.26);
+}
+
+.shelf-led-wash {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.2) 0%,
+    rgba(186, 230, 253, 0.07) 32%,
+    transparent 76%
+  );
+}
+
+/* Folded 3D steel shelf deck & lip */
+.steel-shelf-surface {
+  background: linear-gradient(180deg, #3f4f64 0%, #52637a 55%, #374558 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.steel-shelf-lip {
+  background: linear-gradient(180deg, #64748b 0%, #334155 24%, #1e293b 82%, #0f172a 100%);
+  box-shadow:
+    0 8px 16px -4px rgba(2, 6, 23, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+}
+
+/* ============================================================
+   3D Report Book Card with Right White Paper Edge
+   ============================================================ */
+
+.book-3d-shell {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
+}
+
+.book-3d-shell:hover {
+  transform: translateY(-7px) rotateY(-4deg);
+}
+
+.book-3d-cover {
+  position: relative;
+  z-index: 2;
+  border-radius: 3px 2px 2px 3px;
+  box-shadow:
+    -3px 4px 12px rgba(2, 6, 23, 0.55),
+    2px 10px 18px -4px rgba(2, 6, 23, 0.65),
+    inset 3px 0 6px rgba(255, 255, 255, 0.16),
+    inset -1px 0 2px rgba(0, 0, 0, 0.35);
+}
+
+/* White stacked pages spine along the right edge */
+.book-pages-edge {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  right: -10px;
+  width: 11px;
+  z-index: 1;
+  border-radius: 0 3px 3px 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #ffffff 0px,
+      #f8fafc 1.2px,
+      #cbd5e1 1.8px,
+      #f1f5f9 2.4px
+    );
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #94a3b8;
+  border-right: 1px solid #94a3b8;
+  box-shadow:
+    3px 5px 10px rgba(2, 6, 23, 0.5),
+    inset 2px 0 3px rgba(15, 23, 42, 0.22);
+  transform: skewY(-5deg);
+  transform-origin: left center;
+}
+
+/* Back cover thin rim behind white pages */
+.book-back-board {
+  position: absolute;
+  top: 4px;
+  bottom: 0;
+  right: -13px;
+  width: 4px;
+  z-index: 0;
+  border-radius: 0 2px 2px 0;
+  background: #1e293b;
+  box-shadow: 2px 5px 8px rgba(2, 6, 23, 0.55);
+  transform: skewY(-5deg);
+  transform-origin: left center;
+}
+
+/* Contact shadow cast directly on the steel shelf */
+.book-shelf-shadow {
+  height: 9px;
+  width: calc(100% + 12px);
+  margin-left: -2px;
+  margin-top: -3px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(2, 6, 23, 0.78) 0%,
+    rgba(2, 6, 23, 0.35) 55%,
+    transparent 80%
+  );
+  transition: transform 240ms ease, opacity 240ms ease;
+}
+
+.book-3d-shell:hover + .book-shelf-shadow {
+  transform: scaleX(0.92) translateY(2px);
+  opacity: 0.65;
+}
+
+/* Smooth custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
 }
