@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import {
   isSupabaseConfigured,
   uploadToSupabaseStorage,
@@ -27,6 +28,8 @@ const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_COVER_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const formData = await req.formData();
     const file = formData.get("file");

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { createDocument, getDocuments } from "@/lib/store";
 import type { DocumentFormPayload } from "@/types";
 
@@ -31,6 +32,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const body = (await req.json()) as DocumentFormPayload;
     const created = await createDocument({

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { deleteCategoryWithReassign, updateCategory } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const body = await req.json();
@@ -27,6 +30,8 @@ export async function DELETE(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const reassignTo = req.nextUrl.searchParams.get("reassignTo") ?? undefined;

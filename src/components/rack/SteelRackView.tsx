@@ -15,6 +15,7 @@ import { DigitalPagination } from "./DigitalPagination";
 interface SteelRackViewProps {
   documents: DocumentItem[];
   selectedYear: number | "all";
+  isAdmin: boolean;
   onOpenDetail: (doc: DocumentItem) => void;
   onShareDocument: (doc: DocumentItem) => void;
   onOpenAddDocument: () => void;
@@ -26,6 +27,7 @@ interface SteelRackViewProps {
 export function SteelRackView({
   documents,
   selectedYear,
+  isAdmin,
   onOpenDetail,
   onShareDocument,
   onOpenAddDocument,
@@ -121,43 +123,50 @@ export function SteelRackView({
           </span>
         </div>
 
-        {/* Right: Export / Import JSON buttons (PRD 2.6) */}
-        <div className="flex items-center gap-2 self-end md:self-auto">
-          <button
-            type="button"
-            onClick={onExportJson}
-            title="ส่งออกข้อมูลสำรองเป็นไฟล์ JSON"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-medium text-slate-200 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 transition cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-sky-400" />
-            <span>Export JSON</span>
-          </button>
+        {/* Right: Export / Import JSON buttons (Admin only) */}
+        {isAdmin ? (
+          <div className="flex items-center gap-2 self-end md:self-auto">
+            <button
+              type="button"
+              onClick={onExportJson}
+              title="ส่งออกข้อมูลสำรองเป็นไฟล์ JSON"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-medium text-slate-200 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-sky-400" />
+              <span>Export JSON</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={isImporting}
-            onClick={() => importInputRef.current?.click()}
-            title="นำเข้าข้อมูลสำรองจากไฟล์ JSON"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-medium text-slate-200 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 transition disabled:opacity-50 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{isImporting ? "กำลังนำเข้า..." : "Import JSON"}</span>
-          </button>
+            <button
+              type="button"
+              disabled={isImporting}
+              onClick={() => importInputRef.current?.click()}
+              title="นำเข้าข้อมูลสำรองจากไฟล์ JSON"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-medium text-slate-200 bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 transition disabled:opacity-50 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-emerald-400" />
+              <span>{isImporting ? "กำลังนำเข้า..." : "Import JSON"}</span>
+            </button>
 
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                onImportJson(file);
-                e.target.value = "";
-              }
-            }}
-          />
-        </div>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  onImportJson(file);
+                  e.target.value = "";
+                }
+              }}
+            />
+          </div>
+        ) : (
+          <div className="hidden md:flex items-center gap-2 text-[11px] font-heading text-slate-300 bg-slate-900/50 border border-slate-600/50 px-3 py-1.5 rounded-lg">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span>เปิดดูและดาวน์โหลดเอกสารได้ทันที</span>
+          </div>
+        )}
       </div>
 
       {/* Main Rack Interior: Left Steel Upright | Perforated Back + 3 Shelves | Right Steel Upright */}
@@ -186,16 +195,20 @@ export function SteelRackView({
                           ไม่พบเอกสารบนชั้นวางตามเงื่อนไขที่เลือก
                         </p>
                         <p className="text-xs sm:text-sm font-body text-slate-300 mt-1">
-                          ลองเปลี่ยนปีงบประมาณ ล้างตัวกรอง หรือเพิ่มรายงานฉบับใหม่เข้าสู่ชั้นวาง
+                          {isAdmin
+                            ? "ลองเปลี่ยนปีงบประมาณ ล้างตัวกรอง หรือเพิ่มรายงานฉบับใหม่เข้าสู่ชั้นวาง"
+                            : "ลองเปลี่ยนปีงบประมาณ หรือล้างคำค้นหาและตัวกรองเพื่อดูเอกสารอื่น"}
                         </p>
-                        <button
-                          type="button"
-                          onClick={onOpenAddDocument}
-                          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-heading font-bold text-xs sm:text-sm transition cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                          เพิ่มรายงานฉบับใหม่
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={onOpenAddDocument}
+                            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-heading font-bold text-xs sm:text-sm transition cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                            เพิ่มรายงานฉบับใหม่
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

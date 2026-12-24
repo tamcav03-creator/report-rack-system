@@ -2,11 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   BarChart3,
   CheckCircle2,
   Layers,
+  Lock,
+  LogOut,
+  ShieldCheck,
   X,
-  AlertCircle,
 } from "lucide-react";
 import type {
   ActiveView,
@@ -21,6 +24,7 @@ import { YearManagerModal } from "@/components/modals/YearManagerModal";
 import { CategoryManagerModal } from "@/components/modals/CategoryManagerModal";
 import { DocumentFormModal } from "@/components/modals/DocumentFormModal";
 import { DocumentDetailModal } from "@/components/modals/DocumentDetailModal";
+import { AdminLoginModal } from "@/components/modals/AdminLoginModal";
 import {
   ShareModal,
   type ShareModalTarget,
@@ -32,6 +36,8 @@ interface AppShellProps {
   initialDocuments: DocumentItem[];
   initialView?: ActiveView;
   initialYear?: number | "all";
+  initialIsAdmin?: boolean;
+  usingDefaultPassword?: boolean;
 }
 
 interface ToastState {
@@ -46,11 +52,17 @@ export function AppShell({
   initialDocuments,
   initialView = "rack",
   initialYear = "all",
+  initialIsAdmin = false,
+  usingDefaultPassword = false,
 }: AppShellProps) {
   const [activeView, setActiveView] = useState<ActiveView>(initialView);
   const [years, setYears] = useState<FiscalYearItem[]>(initialYears);
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
   const [documents, setDocuments] = useState<DocumentItem[]>(initialDocuments);
+
+  // Admin auth state
+  const [isAdmin, setIsAdmin] = useState<boolean>(initialIsAdmin);
+  const [loginModalOpen, setLoginModalOpen] = useState<boolean>(false);
 
   // Filters for Rack View
   const [selectedYear, setSelectedYear] = useState<number | "all">(initialYear);
@@ -117,6 +129,19 @@ export function AppShell({
     }
   }, []);
 
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setIsAdmin(false);
+      setYearModalOpen(false);
+      setCategoryModalOpen(false);
+      setDocFormOpen(false);
+      setEditingDoc(null);
+      notify("ออกจากระบบผู้ดูแลระบบแล้ว (โหมดผู้เข้าชมทั่วไป)", "success");
+    }
+  };
+
   // Filtered documents for Rack View
   const filteredDocuments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -134,9 +159,14 @@ export function AppShell({
   }, [documents, selectedYear, selectedCategoryId, selectedStatus, searchQuery]);
 
   const handleDeleteDocument = async (doc: DocumentItem) => {
+    if (!isAdmin) {
+      setLoginModalOpen(true);
+      return;
+    }
     const res = await fetch(`/api/documents/${doc.id}`, { method: "DELETE" });
     const data = await res.json();
     if (!res.ok) {
+      if (res.status === 401) setIsAdmin(false);
       notify(data.error || "ลบเอกสารไม่สำเร็จ", "error");
       return;
     }
@@ -145,11 +175,19 @@ export function AppShell({
   };
 
   const handleExportJson = () => {
+    if (!isAdmin) {
+      setLoginModalOpen(true);
+      return;
+    }
     window.location.href = "/api/backup/export";
     notify("กำลังดาวน์โหลดไฟล์สำรองข้อมูล (.JSON)", "success");
   };
 
   const handleImportJson = async (file: File) => {
+    if (!isAdmin) {
+      setLoginModalOpen(true);
+      return;
+    }
     setIsImporting(true);
     try {
       const text = await file.text();
@@ -160,7 +198,10 @@ export function AppShell({
         body: JSON.stringify(parsed),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "นำเข้าไฟล์สำรองไม่สำเร็จ");
+      if (!res.ok) {
+        if (res.status === 401) setIsAdmin(false);
+        throw new Error(data.error || "นำเข้าไฟล์สำรองไม่สำเร็จ");
+      }
       await refreshAll();
       setSelectedYear("all");
       setSelectedCategoryId("all");
@@ -194,51 +235,110 @@ export function AppShell({
       {/* Top Global Navigation Bar */}
       <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4">
-          {/* Brand */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-slate-950 flex items-center justify-center shadow-md shrink-0">
-              <Layers className="w-5 h-5 stroke-[2.4]" />
+          {/* Top Row on Mobile: Brand + Admin Auth Trigger */}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-slate-950 flex items-center justify-center shadow-md shrink-0">
+                <Layers className="w-5 h-5 stroke-[2.4]" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="font-heading font-bold text-sm sm:text-base text-white truncate leading-tight">
+                  ระบบจัดเก็บเอกสารและรายงานประจำปีงบประมาณ
+                </h1>
+                <p className="text-[11px] font-body text-slate-400 truncate">
+                  Report Rack &amp; Dashboard System
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="font-heading font-bold text-sm sm:text-base text-white truncate leading-tight">
-                ระบบจัดเก็บเอกสารและรายงานประจำปีงบประมาณ
-              </h1>
-              <p className="text-[11px] font-body text-slate-400 truncate">
-                Report Rack &amp; Dashboard System
-              </p>
+
+            {/* Mobile Admin Button */}
+            <div className="sm:hidden shrink-0">
+              {isAdmin ? (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="ออกจากระบบผู้ดูแลระบบ"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-heading font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 transition cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>ออก</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLoginModalOpen(true)}
+                  title="เข้าสู่ระบบผู้ดูแลระบบ"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-heading font-medium bg-slate-800 text-slate-300 border border-slate-700 hover:text-white hover:bg-slate-700 transition cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-sky-400" />
+                  <span>แอดมิน</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* 2 Core Views Switcher (PRD Section 1) */}
-          <nav
-            aria-label="มุมมองหลักของระบบ"
-            className="grid grid-cols-2 sm:flex items-center bg-slate-800/90 border border-slate-700 p-1 rounded-xl shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveView("rack")}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-heading font-semibold transition cursor-pointer ${
-                activeView === "rack"
-                  ? "bg-sky-500 text-slate-950 shadow-xs"
-                  : "text-slate-300 hover:text-white"
-              }`}
+          {/* Right Side: 2 Core Views Switcher + Desktop Admin Auth Button */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <nav
+              aria-label="มุมมองหลักของระบบ"
+              className="grid grid-cols-2 sm:flex flex-1 sm:flex-none items-center bg-slate-800/90 border border-slate-700 p-1 rounded-xl shrink-0"
             >
-              <Layers className="w-4 h-4" />
-              <span>ชั้นวางรายงาน</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView("dashboard")}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-heading font-semibold transition cursor-pointer ${
-                activeView === "dashboard"
-                  ? "bg-sky-500 text-slate-950 shadow-xs"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>แดชบอร์ดสรุปผล</span>
-            </button>
-          </nav>
+              <button
+                type="button"
+                onClick={() => setActiveView("rack")}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-heading font-semibold transition cursor-pointer ${
+                  activeView === "rack"
+                    ? "bg-sky-500 text-slate-950 shadow-xs"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                <span>ชั้นวางรายงาน</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView("dashboard")}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-heading font-semibold transition cursor-pointer ${
+                  activeView === "dashboard"
+                    ? "bg-sky-500 text-slate-950 shadow-xs"
+                    : "text-slate-300 hover:text-white"
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>แดชบอร์ดสรุปผล</span>
+              </button>
+            </nav>
+
+            {/* Desktop Admin Auth Control */}
+            <div className="hidden sm:flex items-center shrink-0">
+              {isAdmin ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-heading font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    ผู้ดูแลระบบ
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    title="ออกจากระบบผู้ดูแลระบบ"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-heading font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-rose-600/80 border border-slate-700 transition cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>ออก</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLoginModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-heading font-semibold text-slate-200 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-sky-400" />
+                  <span>เข้าสู่ระบบแอดมิน</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </header>
 
@@ -253,6 +353,7 @@ export function AppShell({
               selectedCategoryId={selectedCategoryId}
               selectedStatus={selectedStatus}
               searchQuery={searchQuery}
+              isAdmin={isAdmin}
               onYearChange={setSelectedYear}
               onCategoryChange={setSelectedCategoryId}
               onStatusChange={setSelectedStatus}
@@ -268,6 +369,7 @@ export function AppShell({
             <SteelRackView
               documents={filteredDocuments}
               selectedYear={selectedYear}
+              isAdmin={isAdmin}
               onOpenDetail={(doc) => setDetailDoc(doc)}
               onShareDocument={(doc) =>
                 setShareTarget({ mode: "document", document: doc })
@@ -294,66 +396,85 @@ export function AppShell({
 
       {/* Subtle Footer */}
       <footer className="py-4 text-center text-xs font-body text-slate-500">
-        ระบบจัดเก็บเอกสารและรายงานประจำปีงบประมาณ (Report Rack &amp; Dashboard System) • Full-Stack Storage
+        ระบบจัดเก็บเอกสารและรายงานประจำปีงบประมาณ (Report Rack &amp; Dashboard System) •{" "}
+        {isAdmin ? "โหมดผู้ดูแลระบบ" : "สำหรับเปิดดูและดาวน์โหลดเอกสาร"}
       </footer>
 
-      {/* Modals */}
-      <YearManagerModal
-        isOpen={yearModalOpen}
-        years={years}
-        onClose={() => setYearModalOpen(false)}
-        onChanged={async (newYear) => {
-          await refreshAll();
-          if (newYear) {
-            setSelectedYear(newYear);
-          } else if (
-            selectedYear !== "all" &&
-            !years.some((y) => y.year === selectedYear)
-          ) {
-            setSelectedYear("all");
-          }
-        }}
-        onNotify={notify}
-      />
-
-      <CategoryManagerModal
-        isOpen={categoryModalOpen}
-        categories={categories}
-        onClose={() => setCategoryModalOpen(false)}
-        onChanged={async () => {
-          await refreshAll();
-        }}
-        onNotify={notify}
-      />
-
-      <DocumentFormModal
-        isOpen={docFormOpen}
-        editingDoc={editingDoc}
-        years={years}
-        categories={categories}
-        defaultYear={selectedYear}
-        onClose={() => {
-          setDocFormOpen(false);
-          setEditingDoc(null);
-        }}
-        onSaved={async (doc, isNew) => {
-          await refreshAll();
-          if (isNew && selectedYear !== "all" && selectedYear !== doc.fiscal_year) {
-            setSelectedYear(doc.fiscal_year);
-          }
-          notify(
-            isNew
-              ? `เพิ่มเอกสาร "${doc.title}" ขึ้นชั้นวาง พ.ศ. ${doc.fiscal_year} แล้ว`
-              : `บันทึกการแก้ไข "${doc.title}" เรียบร้อยแล้ว`,
-            "success"
-          );
+      {/* Admin Login Modal */}
+      <AdminLoginModal
+        isOpen={loginModalOpen}
+        usingDefaultPassword={usingDefaultPassword}
+        onClose={() => setLoginModalOpen(false)}
+        onSuccess={() => {
+          setIsAdmin(true);
+          notify("เข้าสู่ระบบผู้ดูแลระบบเรียบร้อยแล้ว สามารถเพิ่ม แก้ไข และลบข้อมูลได้", "success");
         }}
       />
 
+      {/* Admin-only Management Modals */}
+      {isAdmin && (
+        <>
+          <YearManagerModal
+            isOpen={yearModalOpen}
+            years={years}
+            onClose={() => setYearModalOpen(false)}
+            onChanged={async (newYear) => {
+              await refreshAll();
+              if (newYear) {
+                setSelectedYear(newYear);
+              } else if (
+                selectedYear !== "all" &&
+                !years.some((y) => y.year === selectedYear)
+              ) {
+                setSelectedYear("all");
+              }
+            }}
+            onNotify={notify}
+          />
+
+          <CategoryManagerModal
+            isOpen={categoryModalOpen}
+            categories={categories}
+            onClose={() => setCategoryModalOpen(false)}
+            onChanged={async () => {
+              await refreshAll();
+            }}
+            onNotify={notify}
+          />
+
+          <DocumentFormModal
+            isOpen={docFormOpen}
+            editingDoc={editingDoc}
+            years={years}
+            categories={categories}
+            defaultYear={selectedYear}
+            onClose={() => {
+              setDocFormOpen(false);
+              setEditingDoc(null);
+            }}
+            onSaved={async (doc, isNew) => {
+              await refreshAll();
+              if (isNew && selectedYear !== "all" && selectedYear !== doc.fiscal_year) {
+                setSelectedYear(doc.fiscal_year);
+              }
+              notify(
+                isNew
+                  ? `เพิ่มเอกสาร "${doc.title}" ขึ้นชั้นวาง พ.ศ. ${doc.fiscal_year} แล้ว`
+                  : `บันทึกการแก้ไข "${doc.title}" เรียบร้อยแล้ว`,
+                "success"
+              );
+            }}
+          />
+        </>
+      )}
+
+      {/* Public & Admin Detail Modal */}
       <DocumentDetailModal
         document={detailDoc}
+        isAdmin={isAdmin}
         onClose={() => setDetailDoc(null)}
         onEdit={(doc) => {
+          if (!isAdmin) return;
           setEditingDoc(doc);
           setDocFormOpen(true);
         }}

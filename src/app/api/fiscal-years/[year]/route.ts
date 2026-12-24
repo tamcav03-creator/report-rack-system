@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { deleteFiscalYear } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,8 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ year: string }> }
 ) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { year: rawYear } = await context.params;
     const year = Number(rawYear);

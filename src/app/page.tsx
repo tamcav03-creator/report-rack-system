@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
+import { isAdminSession, isUsingDefaultAdminPassword } from "@/lib/auth";
 import {
   getActiveStorageMode,
   getCategories,
@@ -18,6 +19,8 @@ export default async function HomePage({
   searchParams: Promise<{ view?: string; year?: string }>;
 }) {
   const params = await searchParams;
+  const initialIsAdmin = await isAdminSession();
+  const usingDefaultPassword = isUsingDefaultAdminPassword();
 
   let years;
   let categories;
@@ -116,6 +119,8 @@ export default async function HomePage({
       initialDocuments={documents}
       initialView={initialView}
       initialYear={initialYear}
+      initialIsAdmin={initialIsAdmin}
+      usingDefaultPassword={usingDefaultPassword}
     />
   );
 }

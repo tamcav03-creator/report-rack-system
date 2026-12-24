@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { exportBackupData } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const payload = await exportBackupData();
     const dateStamp = new Date().toISOString().slice(0, 10);

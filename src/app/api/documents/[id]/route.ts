@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth";
 import { deleteDocument, getDocumentById, updateDocument } from "@/lib/store";
 import type { DocumentFormPayload } from "@/types";
 
@@ -27,6 +28,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const body = (await req.json()) as DocumentFormPayload;
@@ -48,6 +51,8 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     await deleteDocument(id);

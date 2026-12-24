@@ -18,6 +18,7 @@ interface RackControlBarProps {
   selectedCategoryId: string;
   selectedStatus: string;
   searchQuery: string;
+  isAdmin: boolean;
   onYearChange: (year: number | "all") => void;
   onCategoryChange: (catId: string) => void;
   onStatusChange: (status: string) => void;
@@ -34,6 +35,7 @@ export function RackControlBar({
   selectedCategoryId,
   selectedStatus,
   searchQuery,
+  isAdmin,
   onYearChange,
   onCategoryChange,
   onStatusChange,
@@ -49,7 +51,7 @@ export function RackControlBar({
 
   return (
     <section className="bg-white/95 backdrop-blur-sm border border-slate-200/90 rounded-2xl shadow-sm p-4 sm:p-5 space-y-4">
-      {/* Row 1: Fiscal Year Dropdown + Management Buttons + Primary Add Document CTA */}
+      {/* Row 1: Fiscal Year Dropdown + Admin Management Buttons */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Fiscal Year Selector */}
@@ -78,33 +80,39 @@ export function RackControlBar({
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenYearManager}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-heading font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
-          >
-            <CalendarPlus className="w-4 h-4 text-sky-700" />
-            <span>+ เพิ่มปี พ.ศ.</span>
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenYearManager}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-heading font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
+              >
+                <CalendarPlus className="w-4 h-4 text-sky-700" />
+                <span>+ เพิ่มปี พ.ศ.</span>
+              </button>
 
-          <button
-            type="button"
-            onClick={onOpenCategoryManager}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-heading font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
-          >
-            <Tags className="w-4 h-4 text-emerald-700" />
-            <span>จัดการหมวดหมู่</span>
-          </button>
+              <button
+                type="button"
+                onClick={onOpenCategoryManager}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-heading font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer"
+              >
+                <Tags className="w-4 h-4 text-emerald-700" />
+                <span>จัดการหมวดหมู่</span>
+              </button>
+            </>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAddDocument}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-heading font-semibold text-white bg-slate-900 hover:bg-sky-700 shadow-sm transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>เพิ่มเอกสาร / รายงานใหม่</span>
-        </button>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={onOpenAddDocument}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-heading font-semibold text-white bg-slate-900 hover:bg-sky-700 shadow-sm transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>เพิ่มเอกสาร / รายงานใหม่</span>
+          </button>
+        )}
       </div>
 
       {/* Row 2: Search + Category Filter + Status Filter */}
