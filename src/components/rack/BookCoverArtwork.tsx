@@ -152,11 +152,68 @@ export function BookCoverArtwork({
 
   const isLarge = size === "large";
 
+  // Option 1: Clean unobstructed custom cover artwork (no text or dark scrim over user's designed cover)
+  if (isCustom) {
+    return (
+      <div className="relative w-full h-full overflow-hidden select-none bg-slate-900">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={coverImageUrl}
+          alt={title}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+
+        {/* Subtle left binding crease for realistic 3D book depth */}
+        <div
+          className="absolute inset-y-0 left-0 w-3 z-20 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(0,0,0,0.34) 0%, rgba(255,255,255,0.18) 35%, rgba(0,0,0,0.08) 70%, transparent 100%)",
+          }}
+        />
+
+        {/* Subtle top shelf LED glaze */}
+        <div
+          className="absolute inset-x-0 top-0 h-6 z-10 pointer-events-none"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(255,255,255,0.14) 0%, transparent 100%)",
+          }}
+        />
+
+        {/* On rack only: ultra-slim category color accent strip at top + tiny file pill at bottom-right */}
+        {size === "rack" && (
+          <>
+            <div
+              className="absolute top-0 inset-x-0 h-[3.5px] z-20"
+              style={{ backgroundColor: categoryColor }}
+              title={categoryName}
+            />
+            {fileBadgeLabel && (
+              <span className="absolute bottom-1.5 right-1.5 z-20 inline-flex items-center gap-0.5 rounded bg-slate-950/75 border border-white/20 px-1.5 py-0.5 text-[9px] font-heading font-semibold text-white shadow-sm backdrop-blur-xs">
+                {fileType === "xlsx" || fileType === "xls" || fileType === "csv" ? (
+                  <FileSpreadsheet className="w-2.5 h-2.5" />
+                ) : fileType ? (
+                  <FileText className="w-2.5 h-2.5" />
+                ) : hasExternalUrl ? (
+                  <Globe className="w-2.5 h-2.5" />
+                ) : (
+                  <Paperclip className="w-2.5 h-2.5" />
+                )}
+                {fileBadgeLabel}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className="relative w-full h-full overflow-hidden select-none flex flex-col justify-between"
       style={{
-        background: isCustom ? "#0f172a" : theme.background,
+        background: theme.background,
         color: theme.textColor,
       }}
     >
@@ -178,27 +235,9 @@ export function BookCoverArtwork({
         }}
       />
 
-      {isCustom ? (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={coverImageUrl}
-            alt={title}
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div
-            className="absolute inset-0 z-10"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(15,23,42,0.58) 0%, rgba(15,23,42,0.14) 45%, rgba(15,23,42,0.86) 100%)",
-            }}
-          />
-        </>
-      ) : (
-        <PatternOverlay pattern={theme.pattern} accent={theme.accent} />
-      )}
+      <PatternOverlay pattern={theme.pattern} accent={theme.accent} />
 
-      {/* Top Row: Category color bar + Year Tag */}
+      {/* Top Row: Category color bar */}
       <div
         className={`relative z-20 flex items-start justify-between gap-1.5 ${
           isLarge ? "p-4 pb-2" : "p-2.5 pb-1.5"
@@ -224,12 +263,10 @@ export function BookCoverArtwork({
           isLarge ? "p-4 pt-6 gap-2.5" : "p-2.5 pt-3 gap-1.5"
         }`}
       >
-        {!isCustom && (
-          <div
-            className="w-8 h-[3px] rounded-full"
-            style={{ backgroundColor: theme.accent }}
-          />
-        )}
+        <div
+          className="w-8 h-[3px] rounded-full"
+          style={{ backgroundColor: theme.accent }}
+        />
 
         <h4
           className={`font-heading font-bold leading-snug text-white drop-shadow-sm ${

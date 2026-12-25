@@ -18,6 +18,7 @@ export function ReportBook3D({
   onShare,
 }: ReportBook3DProps) {
   const statusInfo = STATUS_CONFIG[doc.status] ?? STATUS_CONFIG.completed;
+  const isCustomCover = doc.cover_type === "custom" && Boolean(doc.cover_image_url);
 
   return (
     <div className="group relative flex flex-col items-center justify-end px-1 sm:px-2">
@@ -35,6 +36,7 @@ export function ReportBook3D({
             }
           }}
           aria-label={`เปิดดูรายละเอียด ${doc.title}`}
+          title={doc.title}
           className="book-3d-cover w-full h-full overflow-hidden focus:outline-none focus:ring-2 focus:ring-sky-400 focus:ring-offset-2 focus:ring-offset-slate-900"
         >
           <BookCoverArtwork
@@ -51,24 +53,33 @@ export function ReportBook3D({
             size="rack"
           />
 
-          {/* Status indicator strip on bottom-left */}
-          <span
-            className="absolute left-2.5 top-9 z-30 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-heading font-semibold shadow-sm backdrop-blur-xs"
-            style={{
-              backgroundColor: "rgba(15, 23, 42, 0.72)",
-              color: "#f8fafc",
-              border: "1px solid rgba(255, 255, 255, 0.16)",
-            }}
-          >
+          {/* Status indicator: unobtrusive corner dot on custom covers, full pill on preset covers */}
+          {isCustomCover ? (
             <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
+              title={`สถานะ: ${statusInfo.label}`}
+              aria-label={`สถานะ: ${statusInfo.label}`}
+              className="absolute left-2.5 bottom-2 z-30 w-2.5 h-2.5 rounded-full ring-2 ring-slate-950/75 shadow-sm"
               style={{ backgroundColor: statusInfo.dot }}
             />
-            {statusInfo.label}
-          </span>
+          ) : (
+            <span
+              className="absolute left-2.5 top-9 z-30 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-heading font-semibold shadow-sm backdrop-blur-xs"
+              style={{
+                backgroundColor: "rgba(15, 23, 42, 0.72)",
+                color: "#f8fafc",
+                border: "1px solid rgba(255, 255, 255, 0.16)",
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ backgroundColor: statusInfo.dot }}
+              />
+              {statusInfo.label}
+            </span>
+          )}
         </div>
 
-        {/* Quick Share Button (top-right of cover, always accessible on touch, crisp on hover) */}
+        {/* Quick Share Button (top-right of cover) */}
         <button
           type="button"
           onClick={(e) => {
@@ -77,7 +88,7 @@ export function ReportBook3D({
           }}
           title="แชร์รายงานนี้"
           aria-label={`แชร์รายงาน ${doc.title}`}
-          className="absolute top-2 right-2 z-30 w-7 h-7 rounded-full bg-slate-900/80 hover:bg-sky-500 text-white border border-white/25 flex items-center justify-center shadow-md transition-all duration-150 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer"
+          className="absolute top-2 right-2 z-30 w-7 h-7 rounded-full bg-slate-900/70 hover:bg-sky-500 text-white border border-white/25 flex items-center justify-center shadow-md transition-all duration-150 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 cursor-pointer"
         >
           <Share2 className="w-3.5 h-3.5" />
         </button>
